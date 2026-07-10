@@ -39,6 +39,7 @@ import com.example.myledger.core.design.EmptyState
 import com.example.myledger.core.design.LabelledDropdown
 import com.example.myledger.core.design.MetricCard
 import com.example.myledger.core.design.SectionHeader
+import com.example.myledger.core.util.CurrencyConverter
 import com.example.myledger.core.util.MoneyFormatter
 import com.example.myledger.core.util.TimeUtils
 import com.example.myledger.data.local.entity.AccountEntity
@@ -285,7 +286,7 @@ private fun AccountDialog(
                 LabelledDropdown("Type", type, AccountType.entries.map { it.name to it.label() }, { type = it })
                 OutlinedTextField(opening, { opening = it }, label = { Text("Opening balance") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 OutlinedTextField(manual, { manual = it }, label = { Text("Manual value") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                OutlinedTextField(currency, { currency = it.uppercase().take(3) }, label = { Text("Currency") }, singleLine = true)
+                LabelledDropdown("Currency", currency, CurrencyConverter.currencyOptions, { currency = it })
                 OutlinedTextField(note, { note = it }, label = { Text("Note") })
             }
         },
@@ -330,7 +331,7 @@ private fun LiabilityDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 LabelledDropdown("Type", type, LiabilityType.entries.map { it.name to it.label() }, { type = it })
-                OutlinedTextField(currency, { currency = it.uppercase().take(3) }, label = { Text("Currency") }, singleLine = true)
+                LabelledDropdown("Currency", currency, CurrencyConverter.currencyOptions, { currency = it })
                 OutlinedTextField(principal, { principal = it }, label = { Text("Principal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 OutlinedTextField(remaining, { remaining = it }, label = { Text("Remaining") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 OutlinedTextField(rate, { rate = it }, label = { Text("Interest %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
@@ -380,7 +381,7 @@ private fun LoanDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(borrower, { borrower = it }, label = { Text("Borrower name") }, singleLine = true)
                 OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                OutlinedTextField(currency, { currency = it.uppercase().take(3) }, label = { Text("Currency") }, singleLine = true)
+                LabelledDropdown("Currency", currency, CurrencyConverter.currencyOptions, { currency = it })
                 OutlinedTextField(lentAt, { lentAt = it }, label = { Text("Lent date") }, supportingText = { Text("yyyy-MM-dd") }, singleLine = true)
                 OutlinedTextField(returnDate, { returnDate = it }, label = { Text("Return date") }, supportingText = { Text("yyyy-MM-dd") }, singleLine = true)
                 OutlinedTextField(note, { note = it }, label = { Text("Note") })

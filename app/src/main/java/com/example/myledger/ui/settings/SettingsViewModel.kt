@@ -32,6 +32,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setUsdToBdtRate(rate) }
     }
 
+    fun setCurrencyRate(currency: String, rate: Double) {
+        viewModelScope.launch { settingsRepository.setCurrencyUsdRate(currency, rate) }
+    }
+
     fun setPersonalInfo(name: String, phone: String, email: String, address: String) {
         viewModelScope.launch { settingsRepository.setPersonalInfo(name, phone, email, address) }
     }

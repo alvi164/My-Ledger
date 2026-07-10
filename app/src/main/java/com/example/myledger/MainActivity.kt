@@ -29,12 +29,17 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MyLedgerEntry(
-                authenticateBiometric = { onSuccess -> authenticateBiometric(onSuccess) },
+                authenticateBiometric = { onSuccess, onError -> authenticateBiometric(onSuccess, onError) },
             )
         }
     }
 
-    private fun authenticateBiometric(onSuccess: () -> Unit) {
+    private fun authenticateBiometric(onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK
+        if (BiometricManager.from(this).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            onError("Fingerprint or face unlock is not available")
+            return
+        }
         val prompt = BiometricPrompt(
             this,
             ContextCompat.getMainExecutor(this),
@@ -42,13 +47,21 @@ class MainActivity : FragmentActivity() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     onSuccess()
                 }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    onError(errString.toString())
+                }
+
+                override fun onAuthenticationFailed() {
+                    onError("Biometric verification failed")
+                }
             },
         )
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock My Ledger")
             .setSubtitle("Use fingerprint or face unlock")
             .setNegativeButtonText("Use PIN")
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+            .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(promptInfo)
     }
@@ -56,7 +69,7 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun MyLedgerEntry(
-    authenticateBiometric: (() -> Unit) -> Unit,
+    authenticateBiometric: (() -> Unit, (String) -> Unit) -> Unit,
     lockViewModel: LockViewModel = hiltViewModel(),
 ) {
     val preferences by lockViewModel.preferences.collectAsStateWithLifecycle()
@@ -75,21 +88,25 @@ private fun MyLedgerEntry(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(preferences.hasPin) {
-        if (!preferences.hasPin) lockViewModel.unlock()
+    LaunchedEffect(preferences?.hasPin) {
+        val currentPreferences = preferences ?: return@LaunchedEffect
+        if (!currentPreferences.hasPin) lockViewModel.unlock()
     }
 
-    MyLedgerTheme(themeMode = preferences.themeMode) {
+    MyLedgerTheme(themeMode = preferences?.themeMode ?: com.example.myledger.domain.model.ThemeMode.SYSTEM) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            if (preferences.hasPin && !lockState.isUnlocked) {
-                LockScreen(
-                    error = lockState.error,
-                    biometricEnabled = preferences.biometricEnabled,
-                    onUnlock = lockViewModel::unlockWithPin,
-                    onBiometricUnlock = { authenticateBiometric { lockViewModel.unlock() } },
-                )
-            } else {
-                MyLedgerRoot()
+            val currentPreferences = preferences
+            when {
+                currentPreferences == null -> Unit
+                currentPreferences.hasPin && !lockState.isUnlocked -> {
+                    LockScreen(
+                        error = lockState.error,
+                        biometricEnabled = currentPreferences.biometricEnabled,
+                        onUnlock = lockViewModel::unlockWithPin,
+                        onBiometricUnlock = { authenticateBiometric({ lockViewModel.unlock() }, lockViewModel::showError) },
+                    )
+                }
+                else -> MyLedgerRoot()
             }
         }
     }

@@ -56,7 +56,10 @@ fun SettingsScreen(
     val activity = context as? FragmentActivity
     val scope = rememberCoroutineScope()
     var currency by rememberSaveable(preferences.defaultCurrency) { mutableStateOf(preferences.defaultCurrency) }
-    var usdToBdtRate by rememberSaveable(preferences.usdToBdtRate) { mutableStateOf(preferences.usdToBdtRate.toString()) }
+    var rateCurrency by rememberSaveable(preferences.defaultCurrency) { mutableStateOf(preferences.defaultCurrency) }
+    var exchangeRate by rememberSaveable(rateCurrency, preferences.currencyRates[rateCurrency]) {
+        mutableStateOf(CurrencyConverter.usdRateFor(rateCurrency, preferences.currencyRates)?.toString().orEmpty())
+    }
     var pin by rememberSaveable { mutableStateOf("") }
     var confirmPin by rememberSaveable { mutableStateOf("") }
     var ownerName by rememberSaveable(preferences.ownerName) { mutableStateOf(preferences.ownerName) }
@@ -141,33 +144,48 @@ fun SettingsScreen(
                     LabelledDropdown(
                         label = "Main currency",
                         selected = currency,
-                        options = CurrencyConverter.supportedCurrencies.map { it to it },
+                        options = CurrencyConverter.currencyOptions,
                         onSelected = {
                             currency = it
+                            rateCurrency = it
+                            exchangeRate = CurrencyConverter.usdRateFor(it, preferences.currencyRates)?.toString().orEmpty()
                             viewModel.setCurrency(it)
                             status = "Main currency set to $it"
                         },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        LabelledDropdown(
+                            label = "Rate currency",
+                            selected = rateCurrency,
+                            options = CurrencyConverter.currencyOptions,
+                            onSelected = {
+                                rateCurrency = it
+                                exchangeRate = CurrencyConverter.usdRateFor(it, preferences.currencyRates)?.toString().orEmpty()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                         OutlinedTextField(
-                            value = usdToBdtRate,
-                            onValueChange = { usdToBdtRate = it },
-                            label = { Text("1 USD in BDT") },
+                            value = exchangeRate,
+                            onValueChange = { exchangeRate = it },
+                            label = { Text("1 USD equals") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Button(
                             onClick = {
-                                val rate = usdToBdtRate.toDoubleOrNull()
+                                val rate = exchangeRate.toDoubleOrNull()
                                 if (rate == null || rate <= 0.0) {
-                                    status = "Enter a valid USD to BDT rate"
+                                    status = "Enter a valid exchange rate"
                                 } else {
-                                    viewModel.setUsdToBdtRate(rate)
-                                    status = "Exchange rate saved"
+                                    viewModel.setCurrencyRate(rateCurrency, rate)
+                                    status = "Exchange rate saved for $rateCurrency"
                                 }
                             },
-                        ) { Text("Save") }
+                        ) { Text("Save rate") }
+                        Text("1 USD = ${CurrencyConverter.usdRateFor(rateCurrency, preferences.currencyRates) ?: exchangeRate} $rateCurrency")
                     }
                     LabelledDropdown(
                         label = "First day of week",

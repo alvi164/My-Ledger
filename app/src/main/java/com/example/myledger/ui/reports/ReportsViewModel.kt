@@ -69,11 +69,11 @@ class ReportsViewModel @Inject constructor(
         val (loans, selection) = loanSelection
         val (activeRange, activeCustomRange) = selection
         val mainCurrency = preferences.defaultCurrency
-        val rate = preferences.usdToBdtRate
+        val rates = preferences.currencyRates
         val records = transactions.map { it.toLedgerTransaction() }
         val convertedRecords = records.map {
             it.copy(
-                amountMinor = CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate),
+                amountMinor = CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rates),
                 currency = mainCurrency,
             )
         }
@@ -83,18 +83,18 @@ class ReportsViewModel @Inject constructor(
         val expense = FinanceCalculator.totalExpense(filtered)
         val accountBalances = accounts.map { account ->
             val delta = transactions.filter { it.accountId == account.id }.sumOf {
-                val convertedAmount = CurrencyConverter.convertMinor(it.amountMinor, it.currency, account.currency, rate)
+                val convertedAmount = CurrencyConverter.convertMinor(it.amountMinor, it.currency, account.currency, rates)
                 if (it.type == TransactionType.INCOME.name) convertedAmount else -convertedAmount
             }
             val currentInAccountCurrency = account.manualBalanceMinor ?: (account.openingBalanceMinor + delta)
-            AccountBalance(account.id, CurrencyConverter.convertMinor(currentInAccountCurrency, account.currency, mainCurrency, rate))
+            AccountBalance(account.id, CurrencyConverter.convertMinor(currentInAccountCurrency, account.currency, mainCurrency, rates))
         }
         val outstandingLoansTotal = loans.filterNot { it.isReturned }.sumOf {
-            CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate)
+            CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rates)
         }
         val assetTotal = FinanceCalculator.assetTotal(accountBalances) + outstandingLoansTotal
         val liabilityTotal = FinanceCalculator.liabilityTotal(
-            liabilities.map { LiabilityBalance(it.id, CurrencyConverter.convertMinor(it.remainingAmountMinor, it.currency, mainCurrency, rate)) },
+            liabilities.map { LiabilityBalance(it.id, CurrencyConverter.convertMinor(it.remainingAmountMinor, it.currency, mainCurrency, rates)) },
         )
         ReportsUiState(
             range = activeRange,

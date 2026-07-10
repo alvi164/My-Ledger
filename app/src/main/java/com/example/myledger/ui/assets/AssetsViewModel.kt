@@ -50,21 +50,21 @@ class AssetsViewModel @Inject constructor(
         settingsRepository.preferencesFlow,
     ) { accounts, liabilities, transactions, loans, preferences ->
         val mainCurrency = preferences.defaultCurrency
-        val rate = preferences.usdToBdtRate
+        val rates = preferences.currencyRates
         val accountRows = accounts.map { account ->
             val delta = transactions.filter { it.accountId == account.id }.sumOf {
-                val convertedAmount = CurrencyConverter.convertMinor(it.amountMinor, it.currency, account.currency, rate)
+                val convertedAmount = CurrencyConverter.convertMinor(it.amountMinor, it.currency, account.currency, rates)
                 if (it.type == TransactionType.INCOME.name) convertedAmount else -convertedAmount
             }
             val current = account.manualBalanceMinor ?: (account.openingBalanceMinor + delta)
             AccountUi(
                 entity = account,
                 currentBalanceMinor = current,
-                currentBalanceInMainCurrencyMinor = CurrencyConverter.convertMinor(current, account.currency, mainCurrency, rate),
+                currentBalanceInMainCurrencyMinor = CurrencyConverter.convertMinor(current, account.currency, mainCurrency, rates),
             )
         }
         val lentTotal = loans.filterNot { it.isReturned }.sumOf {
-            CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate)
+            CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rates)
         }
         AssetsUiState(
             accounts = accountRows,
@@ -73,7 +73,7 @@ class AssetsViewModel @Inject constructor(
             defaultCurrency = mainCurrency,
             totalAssetsMinor = accountRows.sumOf { it.currentBalanceInMainCurrencyMinor } + lentTotal,
             totalLiabilitiesMinor = liabilities.sumOf {
-                CurrencyConverter.convertMinor(it.remainingAmountMinor, it.currency, mainCurrency, rate)
+                CurrencyConverter.convertMinor(it.remainingAmountMinor, it.currency, mainCurrency, rates)
             },
             totalLentMinor = lentTotal,
         )

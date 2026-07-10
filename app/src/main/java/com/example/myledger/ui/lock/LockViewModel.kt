@@ -2,7 +2,6 @@ package com.example.myledger.ui.lock
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.myledger.core.util.TimeUtils
 import com.example.myledger.data.preferences.SettingsRepository
 import com.example.myledger.data.preferences.UserPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,7 +13,6 @@ import kotlinx.coroutines.flow.stateIn
 
 data class LockUiState(
     val isUnlocked: Boolean = false,
-    val lastBackgroundedAt: Long = 0L,
     val error: String? = null,
 )
 
@@ -22,14 +20,19 @@ data class LockUiState(
 class LockViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
-    val preferences: StateFlow<UserPreferences> = settingsRepository.preferencesFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
+    val preferences: StateFlow<UserPreferences?> = settingsRepository.preferencesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _state = MutableStateFlow(LockUiState())
     val state: StateFlow<LockUiState> = _state
 
     fun unlockWithPin(pin: String): Boolean {
-        val ok = settingsRepository.verifyPin(pin, preferences.value)
+        val preferences = preferences.value
+        if (preferences == null) {
+            _state.value = _state.value.copy(error = "Security settings are still loading")
+            return false
+        }
+        val ok = settingsRepository.verifyPin(pin, preferences)
         _state.value = if (ok) {
             _state.value.copy(isUnlocked = true, error = null)
         } else {
@@ -42,20 +45,22 @@ class LockViewModel @Inject constructor(
         _state.value = _state.value.copy(isUnlocked = true, error = null)
     }
 
+    fun showError(message: String) {
+        _state.value = _state.value.copy(error = message)
+    }
+
     fun onBackgrounded() {
-        _state.value = _state.value.copy(lastBackgroundedAt = TimeUtils.now())
+        val shouldLock = preferences.value?.hasPin == true
+        _state.value = _state.value.copy(isUnlocked = !shouldLock && _state.value.isUnlocked)
     }
 
     fun onForegrounded() {
         val preferences = preferences.value
+        if (preferences == null) return
         if (!preferences.hasPin) {
             _state.value = _state.value.copy(isUnlocked = true)
             return
         }
-        val elapsed = TimeUtils.now() - _state.value.lastBackgroundedAt
-        val timeout = preferences.autoLockMinutes * 60_000L
-        if (_state.value.lastBackgroundedAt == 0L || elapsed >= timeout) {
-            _state.value = _state.value.copy(isUnlocked = false)
-        }
+        _state.value = _state.value.copy(isUnlocked = false)
     }
 }

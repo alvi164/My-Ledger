@@ -59,11 +59,11 @@ class DashboardViewModel @Inject constructor(
         settingsRepository.preferencesFlow,
     ) { transactions, accounts, liabilities, loans, preferences ->
         val mainCurrency = preferences.defaultCurrency
-        val rate = preferences.usdToBdtRate
+        val rates = preferences.currencyRates
         val records = transactions.map { it.toLedgerTransaction() }
         val convertedRecords = records.map {
             it.copy(
-                amountMinor = CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate),
+                amountMinor = CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rates),
                 currency = mainCurrency,
             )
         }
@@ -71,22 +71,22 @@ class DashboardViewModel @Inject constructor(
         val month = FinanceCalculator.filterByDateRange(convertedRecords, TimeUtils.startOfMonth(), TimeUtils.endOfMonthExclusive())
         val accountBalances = accounts.map { account ->
             val transactionDelta = transactions.filter { it.accountId == account.id }.sumOf {
-                val convertedAmount = CurrencyConverter.convertMinor(it.amountMinor, it.currency, account.currency, rate)
+                val convertedAmount = CurrencyConverter.convertMinor(it.amountMinor, it.currency, account.currency, rates)
                 if (it.type == TransactionType.INCOME.name) convertedAmount else -convertedAmount
             }
             val currentInAccountCurrency = account.manualBalanceMinor ?: (account.openingBalanceMinor + transactionDelta)
             AccountBalance(
                 id = account.id,
-                openingBalanceMinor = CurrencyConverter.convertMinor(currentInAccountCurrency, account.currency, mainCurrency, rate),
+                openingBalanceMinor = CurrencyConverter.convertMinor(currentInAccountCurrency, account.currency, mainCurrency, rates),
             )
         }
         val outstandingLoansTotal = loans.filterNot { it.isReturned }.sumOf {
-            CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate)
+            CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rates)
         }
         val assetTotal = FinanceCalculator.assetTotal(accountBalances) + outstandingLoansTotal
         val liabilityTotal = FinanceCalculator.liabilityTotal(
             liabilities.map {
-                LiabilityBalance(it.id, CurrencyConverter.convertMinor(it.remainingAmountMinor, it.currency, mainCurrency, rate))
+                LiabilityBalance(it.id, CurrencyConverter.convertMinor(it.remainingAmountMinor, it.currency, mainCurrency, rates))
             },
         )
         val categorySpending = FinanceCalculator.categoryTotals(month, TransactionType.EXPENSE)
@@ -104,7 +104,7 @@ class DashboardViewModel @Inject constructor(
             totalLiabilitiesMinor = liabilityTotal,
             netWorthMinor = FinanceCalculator.netWorth(assetTotal, liabilityTotal),
             savingsRate = FinanceCalculator.savingsRate(FinanceCalculator.totalIncome(month), FinanceCalculator.totalExpense(month)),
-            recentTransactions = transactions.take(5).map { it.toDashboardUi(mainCurrency, rate) },
+            recentTransactions = transactions.take(5).map { it.toDashboardUi(mainCurrency, rates) },
             dailySpendingTrend = dailySpendingTrend(convertedRecords),
             categorySpending = categorySpending,
             hasAnyData = transactions.isNotEmpty() || accounts.any { it.openingBalanceMinor != 0L || it.manualBalanceMinor != null } || liabilities.isNotEmpty() || loans.isNotEmpty(),
@@ -137,13 +137,13 @@ fun TransactionEntity.toLedgerTransaction(): LedgerTransaction =
 
 fun TransactionEntity.toDashboardUi(
     displayCurrency: String = currency,
-    usdToBdtRate: Double = 120.0,
+    currencyRates: Map<String, Double> = emptyMap(),
 ): DashboardTransactionUi =
     DashboardTransactionUi(
         id = id,
         title = categoryNameSnapshot.ifBlank { if (type == TransactionType.INCOME.name) "Income" else "Expense" },
         subtitle = listOf(accountNameSnapshot, TimeUtils.formatDate(dateTime)).filter { it.isNotBlank() }.joinToString(" - "),
-        amountMinor = CurrencyConverter.convertMinor(amountMinor, currency, displayCurrency, usdToBdtRate),
+        amountMinor = CurrencyConverter.convertMinor(amountMinor, currency, displayCurrency, currencyRates),
         currency = displayCurrency,
         type = runCatching { TransactionType.valueOf(type) }.getOrDefault(TransactionType.EXPENSE),
     )

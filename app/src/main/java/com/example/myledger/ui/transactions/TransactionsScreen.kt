@@ -55,6 +55,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myledger.core.design.EmptyState
 import com.example.myledger.core.design.LabelledDropdown
+import com.example.myledger.core.util.CurrencyConverter
 import com.example.myledger.core.util.MoneyFormatter
 import com.example.myledger.core.util.TagUtils
 import com.example.myledger.core.util.TimeUtils
@@ -285,13 +286,7 @@ fun TransactionFormScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = currency,
-                    onValueChange = { currency = it.uppercase().take(3) },
-                    label = { Text("Currency") },
-                    singleLine = true,
-                    modifier = Modifier.weight(0.8f),
-                )
+                LabelledDropdown("Currency", currency, CurrencyConverter.currencyOptions, { currency = it }, Modifier.weight(0.8f))
                 LabelledDropdown("Category", categoryId, categoryOptions, { categoryId = it }, Modifier.weight(1.2f))
             }
         }

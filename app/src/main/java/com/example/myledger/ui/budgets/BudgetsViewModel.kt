@@ -52,7 +52,7 @@ class BudgetsViewModel @Inject constructor(
         selectedMonth,
     ) { budgets, transactions, categories, preferences, month ->
         val mainCurrency = preferences.defaultCurrency
-        val rate = preferences.usdToBdtRate
+        val rates = preferences.currencyRates
         val start = month.atDay(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val end = month.plusMonths(1).atDay(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val monthlyExpenses = transactions.filter {
@@ -62,7 +62,7 @@ class BudgetsViewModel @Inject constructor(
             month = month,
             budgets = budgets.filter { it.month == month.monthValue && it.year == month.year }.map { budget ->
                 val spent = monthlyExpenses.filter { it.categoryId == budget.categoryId }.sumOf {
-                    CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate)
+                    CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rates)
                 }
                 BudgetUi(
                     id = budget.id,
