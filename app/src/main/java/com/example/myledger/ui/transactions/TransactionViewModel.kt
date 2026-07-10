@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myledger.core.util.TagUtils
 import com.example.myledger.core.util.TimeUtils
+import com.example.myledger.core.util.UriListUtils
 import com.example.myledger.data.local.entity.AccountEntity
 import com.example.myledger.data.local.entity.CategoryEntity
 import com.example.myledger.data.local.entity.TransactionEntity
@@ -49,6 +50,7 @@ data class TransactionRowUi(
     val type: TransactionType,
     val note: String,
     val tags: List<String>,
+    val receiptPhotoCount: Int,
     val dateTime: Long,
 )
 
@@ -116,6 +118,7 @@ class TransactionViewModel @Inject constructor(
         dateTime: Long,
         note: String,
         tags: List<String>,
+        receiptPhotoUris: List<String>,
         recurringFrequency: RecurrenceFrequency?,
         onSaved: () -> Unit,
     ) {
@@ -131,6 +134,7 @@ class TransactionViewModel @Inject constructor(
                     dateTime = dateTime,
                     note = note,
                     tags = tags,
+                    receiptPhotoUris = receiptPhotoUris,
                     recurringFrequency = if (id == 0L) recurringFrequency else null,
                 ),
             )
@@ -219,6 +223,7 @@ class TransactionViewModel @Inject constructor(
             type = dashboard.type,
             note = note,
             tags = TagUtils.fromCsv(tags),
+            receiptPhotoCount = UriListUtils.fromStored(receiptPhotoUris).size,
             dateTime = dateTime,
         )
     }

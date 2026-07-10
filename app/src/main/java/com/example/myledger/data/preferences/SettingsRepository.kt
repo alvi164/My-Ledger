@@ -3,6 +3,7 @@ package com.example.myledger.data.preferences
 import android.content.Context
 import android.util.Base64
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -21,10 +22,15 @@ private val Context.settingsDataStore by preferencesDataStore(name = "my_ledger_
 
 data class UserPreferences(
     val defaultCurrency: String = "USD",
+    val usdToBdtRate: Double = 120.0,
     val firstDayOfWeek: DayOfWeek = DayOfWeek.MONDAY,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val biometricEnabled: Boolean = false,
     val autoLockMinutes: Int = 5,
+    val ownerName: String = "",
+    val ownerPhone: String = "",
+    val ownerEmail: String = "",
+    val ownerAddress: String = "",
     val pinSalt: String = "",
     val pinHash: String = "",
 ) {
@@ -38,10 +44,15 @@ class SettingsRepository @Inject constructor(
 ) {
     private object Keys {
         val defaultCurrency = stringPreferencesKey("default_currency")
+        val usdToBdtRate = doublePreferencesKey("usd_to_bdt_rate")
         val firstDayOfWeek = intPreferencesKey("first_day_of_week")
         val themeMode = stringPreferencesKey("theme_mode")
         val biometricEnabled = booleanPreferencesKey("biometric_enabled")
         val autoLockMinutes = intPreferencesKey("auto_lock_minutes")
+        val ownerName = stringPreferencesKey("owner_name")
+        val ownerPhone = stringPreferencesKey("owner_phone")
+        val ownerEmail = stringPreferencesKey("owner_email")
+        val ownerAddress = stringPreferencesKey("owner_address")
         val pinSalt = stringPreferencesKey("pin_salt")
         val pinHash = stringPreferencesKey("pin_hash")
     }
@@ -49,12 +60,17 @@ class SettingsRepository @Inject constructor(
     val preferencesFlow: Flow<UserPreferences> = context.settingsDataStore.data.map { preferences ->
         UserPreferences(
             defaultCurrency = preferences[Keys.defaultCurrency] ?: "USD",
+            usdToBdtRate = preferences[Keys.usdToBdtRate] ?: 120.0,
             firstDayOfWeek = DayOfWeek.of(preferences[Keys.firstDayOfWeek] ?: DayOfWeek.MONDAY.value),
             themeMode = runCatching {
                 ThemeMode.valueOf(preferences[Keys.themeMode] ?: ThemeMode.SYSTEM.name)
             }.getOrDefault(ThemeMode.SYSTEM),
             biometricEnabled = preferences[Keys.biometricEnabled] ?: false,
             autoLockMinutes = preferences[Keys.autoLockMinutes] ?: 5,
+            ownerName = preferences[Keys.ownerName] ?: "",
+            ownerPhone = preferences[Keys.ownerPhone] ?: "",
+            ownerEmail = preferences[Keys.ownerEmail] ?: "",
+            ownerAddress = preferences[Keys.ownerAddress] ?: "",
             pinSalt = preferences[Keys.pinSalt] ?: "",
             pinHash = preferences[Keys.pinHash] ?: "",
         )
@@ -62,6 +78,19 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setDefaultCurrency(currency: String) {
         context.settingsDataStore.edit { it[Keys.defaultCurrency] = currency.trim().uppercase().take(3).ifBlank { "USD" } }
+    }
+
+    suspend fun setUsdToBdtRate(rate: Double) {
+        context.settingsDataStore.edit { it[Keys.usdToBdtRate] = rate.coerceAtLeast(1.0) }
+    }
+
+    suspend fun setPersonalInfo(name: String, phone: String, email: String, address: String) {
+        context.settingsDataStore.edit {
+            it[Keys.ownerName] = name.trim()
+            it[Keys.ownerPhone] = phone.trim()
+            it[Keys.ownerEmail] = email.trim()
+            it[Keys.ownerAddress] = address.trim()
+        }
     }
 
     suspend fun setFirstDayOfWeek(dayOfWeek: DayOfWeek) {

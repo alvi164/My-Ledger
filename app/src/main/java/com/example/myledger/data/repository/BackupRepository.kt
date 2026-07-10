@@ -7,6 +7,7 @@ import com.example.myledger.data.local.entity.AccountEntity
 import com.example.myledger.data.local.entity.BudgetEntity
 import com.example.myledger.data.local.entity.CategoryEntity
 import com.example.myledger.data.local.entity.LiabilityEntity
+import com.example.myledger.data.local.entity.LoanEntity
 import com.example.myledger.data.local.entity.RecurringTransactionEntity
 import com.example.myledger.data.local.entity.TransactionEntity
 import javax.inject.Inject
@@ -17,12 +18,13 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 data class LedgerBackup(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val exportedAt: Long,
     val transactions: List<TransactionEntity>,
     val categories: List<CategoryEntity>,
     val accounts: List<AccountEntity>,
     val liabilities: List<LiabilityEntity>,
+    val loans: List<LoanEntity> = emptyList(),
     val budgets: List<BudgetEntity>,
     val recurringTransactions: List<RecurringTransactionEntity>,
 )
@@ -44,6 +46,7 @@ class BackupRepository @Inject constructor(
             categories = database.categoryDao().getAll(),
             accounts = database.accountDao().getAll(),
             liabilities = database.liabilityDao().getAll(),
+            loans = database.loanDao().getAll(),
             budgets = database.budgetDao().getAll(),
             recurringTransactions = database.recurringTransactionDao().getAll(),
         )
@@ -56,6 +59,7 @@ class BackupRepository @Inject constructor(
             database.transactionDao().clear()
             database.recurringTransactionDao().clear()
             database.budgetDao().clear()
+            database.loanDao().clear()
             database.liabilityDao().clear()
             database.accountDao().clear()
             database.categoryDao().clear()
@@ -63,6 +67,7 @@ class BackupRepository @Inject constructor(
             database.categoryDao().insertAll(backup.categories)
             database.accountDao().insertAll(backup.accounts)
             database.liabilityDao().insertAll(backup.liabilities)
+            database.loanDao().insertAll(backup.loans)
             database.budgetDao().insertAll(backup.budgets)
             database.recurringTransactionDao().insertAll(backup.recurringTransactions)
             database.transactionDao().insertAll(backup.transactions)
@@ -70,7 +75,7 @@ class BackupRepository @Inject constructor(
     }
 
     suspend fun exportTransactionsCsv(): String {
-        val header = listOf("id", "type", "amount_minor", "currency", "category", "account", "date_time", "note", "tags")
+        val header = listOf("id", "type", "amount_minor", "currency", "category", "account", "date_time", "note", "tags", "receipt_photo_count")
         val rows = database.transactionDao().getAll().map { transaction ->
             listOf(
                 transaction.id.toString(),
@@ -82,6 +87,7 @@ class BackupRepository @Inject constructor(
                 TimeUtils.formatDateTime(transaction.dateTime),
                 transaction.note,
                 transaction.tags,
+                com.example.myledger.core.util.UriListUtils.fromStored(transaction.receiptPhotoUris).size.toString(),
             )
         }
         return (listOf(header) + rows).joinToString("\n") { row ->

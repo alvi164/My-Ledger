@@ -6,6 +6,7 @@ import com.example.myledger.data.local.dao.AccountDao
 import com.example.myledger.data.local.dao.BudgetDao
 import com.example.myledger.data.local.dao.CategoryDao
 import com.example.myledger.data.local.dao.LiabilityDao
+import com.example.myledger.data.local.dao.LoanDao
 import com.example.myledger.data.local.dao.RecurringTransactionDao
 import com.example.myledger.data.local.dao.TransactionDao
 import com.example.myledger.data.local.database.AppDatabase
@@ -23,6 +24,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "my_ledger.db")
+            .addMigrations(AppDatabase.MIGRATION_1_2)
             .build()
 
     @Provides
@@ -36,6 +38,9 @@ object AppModule {
 
     @Provides
     fun provideLiabilityDao(database: AppDatabase): LiabilityDao = database.liabilityDao()
+
+    @Provides
+    fun provideLoanDao(database: AppDatabase): LoanDao = database.loanDao()
 
     @Provides
     fun provideBudgetDao(database: AppDatabase): BudgetDao = database.budgetDao()

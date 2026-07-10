@@ -2,6 +2,7 @@ package com.example.myledger.ui.reports
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.myledger.core.util.CurrencyConverter
 import com.example.myledger.core.util.TimeUtils
 import com.example.myledger.data.preferences.SettingsRepository
 import com.example.myledger.data.repository.LedgerRepository
@@ -54,31 +55,50 @@ class ReportsViewModel @Inject constructor(
     private val reportSelection = combine(range, customRange) { activeRange, activeCustomRange ->
         activeRange to activeCustomRange
     }
+    private val loanReportSelection = combine(ledgerRepository.loans, reportSelection) { loans, selection ->
+        loans to selection
+    }
 
     val uiState = combine(
         ledgerRepository.transactions,
         ledgerRepository.accounts,
         ledgerRepository.liabilities,
         settingsRepository.preferencesFlow,
-        reportSelection,
-    ) { transactions, accounts, liabilities, preferences, selection ->
+        loanReportSelection,
+    ) { transactions, accounts, liabilities, preferences, loanSelection ->
+        val (loans, selection) = loanSelection
         val (activeRange, activeCustomRange) = selection
+        val mainCurrency = preferences.defaultCurrency
+        val rate = preferences.usdToBdtRate
         val records = transactions.map { it.toLedgerTransaction() }
+        val convertedRecords = records.map {
+            it.copy(
+                amountMinor = CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate),
+                currency = mainCurrency,
+            )
+        }
         val (start, end) = rangeBounds(activeRange, preferences.firstDayOfWeek, activeCustomRange)
-        val filtered = FinanceCalculator.filterByDateRange(records, start, end)
+        val filtered = FinanceCalculator.filterByDateRange(convertedRecords, start, end)
         val income = FinanceCalculator.totalIncome(filtered)
         val expense = FinanceCalculator.totalExpense(filtered)
         val accountBalances = accounts.map { account ->
-            val delta = records.filter { it.accountId == account.id }.sumOf {
-                if (it.type == TransactionType.INCOME) it.amountMinor else -it.amountMinor
+            val delta = transactions.filter { it.accountId == account.id }.sumOf {
+                val convertedAmount = CurrencyConverter.convertMinor(it.amountMinor, it.currency, account.currency, rate)
+                if (it.type == TransactionType.INCOME.name) convertedAmount else -convertedAmount
             }
-            AccountBalance(account.id, account.openingBalanceMinor, account.manualBalanceMinor, delta)
+            val currentInAccountCurrency = account.manualBalanceMinor ?: (account.openingBalanceMinor + delta)
+            AccountBalance(account.id, CurrencyConverter.convertMinor(currentInAccountCurrency, account.currency, mainCurrency, rate))
         }
-        val assetTotal = FinanceCalculator.assetTotal(accountBalances)
-        val liabilityTotal = FinanceCalculator.liabilityTotal(liabilities.map { LiabilityBalance(it.id, it.remainingAmountMinor) })
+        val outstandingLoansTotal = loans.filterNot { it.isReturned }.sumOf {
+            CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate)
+        }
+        val assetTotal = FinanceCalculator.assetTotal(accountBalances) + outstandingLoansTotal
+        val liabilityTotal = FinanceCalculator.liabilityTotal(
+            liabilities.map { LiabilityBalance(it.id, CurrencyConverter.convertMinor(it.remainingAmountMinor, it.currency, mainCurrency, rate)) },
+        )
         ReportsUiState(
             range = activeRange,
-            currency = preferences.defaultCurrency,
+            currency = mainCurrency,
             incomeMinor = income,
             expenseMinor = expense,
             savingsRate = FinanceCalculator.savingsRate(income, expense),
@@ -90,8 +110,8 @@ class ReportsViewModel @Inject constructor(
             assetAllocation = accounts.mapIndexed { index, account ->
                 val balance = accountBalances[index].currentBalanceMinor.coerceAtLeast(0L)
                 account.name to balance
-            }.filter { it.second > 0L },
-            monthlySavingsRate = monthlySavings(records),
+            }.filter { it.second > 0L } + listOf("Money lent" to outstandingLoansTotal).filter { it.second > 0L },
+            monthlySavingsRate = monthlySavings(convertedRecords),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReportsUiState())
 

@@ -2,6 +2,7 @@ package com.example.myledger.ui.budgets
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.myledger.core.util.CurrencyConverter
 import com.example.myledger.core.util.TimeUtils
 import com.example.myledger.data.local.entity.CategoryEntity
 import com.example.myledger.data.preferences.SettingsRepository
@@ -50,6 +51,8 @@ class BudgetsViewModel @Inject constructor(
         settingsRepository.preferencesFlow,
         selectedMonth,
     ) { budgets, transactions, categories, preferences, month ->
+        val mainCurrency = preferences.defaultCurrency
+        val rate = preferences.usdToBdtRate
         val start = month.atDay(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val end = month.plusMonths(1).atDay(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val monthlyExpenses = transactions.filter {
@@ -58,7 +61,9 @@ class BudgetsViewModel @Inject constructor(
         BudgetsUiState(
             month = month,
             budgets = budgets.filter { it.month == month.monthValue && it.year == month.year }.map { budget ->
-                val spent = monthlyExpenses.filter { it.categoryId == budget.categoryId }.sumOf { it.amountMinor }
+                val spent = monthlyExpenses.filter { it.categoryId == budget.categoryId }.sumOf {
+                    CurrencyConverter.convertMinor(it.amountMinor, it.currency, mainCurrency, rate)
+                }
                 BudgetUi(
                     id = budget.id,
                     categoryId = budget.categoryId,
@@ -69,7 +74,7 @@ class BudgetsViewModel @Inject constructor(
                 )
             },
             expenseCategories = categories.filter { it.type == CategoryType.EXPENSE.name },
-            defaultCurrency = preferences.defaultCurrency,
+            defaultCurrency = mainCurrency,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetsUiState())
 

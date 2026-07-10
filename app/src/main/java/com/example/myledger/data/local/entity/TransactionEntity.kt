@@ -27,6 +27,7 @@ data class TransactionEntity(
     val dateTime: Long,
     val note: String = "",
     val tags: String = "",
+    val receiptPhotoUris: String = "",
     val isRecurring: Boolean = false,
     val recurringTemplateId: Long? = null,
     val recurrenceInstanceKey: String? = null,

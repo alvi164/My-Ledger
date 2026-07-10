@@ -1,11 +1,16 @@
 package com.example.myledger.ui.transactions
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +58,7 @@ import com.example.myledger.core.design.LabelledDropdown
 import com.example.myledger.core.util.MoneyFormatter
 import com.example.myledger.core.util.TagUtils
 import com.example.myledger.core.util.TimeUtils
+import com.example.myledger.core.util.UriListUtils
 import com.example.myledger.domain.model.CategoryType
 import com.example.myledger.domain.model.RecurrenceFrequency
 import com.example.myledger.domain.model.TransactionType
@@ -77,6 +84,7 @@ fun TransactionsScreen(
         Column(
             modifier = Modifier
                 .padding(padding)
+                .fillMaxSize()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -131,7 +139,10 @@ fun TransactionsScreen(
             if (state.transactions.isEmpty()) {
                 EmptyState("No transactions match these filters.")
             } else {
-                androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(state.transactions.size, key = { state.transactions[it].id }) { index ->
                         TransactionRow(state.transactions[index], onOpen)
                     }
@@ -171,6 +182,9 @@ private fun TransactionRow(row: TransactionRowUi, onOpen: (Long) -> Unit) {
                 if (row.note.isNotBlank()) {
                     Text(row.note, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (row.receiptPhotoCount > 0) {
+                    Text("${row.receiptPhotoCount} receipt photo(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
             }
             Text(
                 text = (if (row.type == TransactionType.INCOME) "+" else "-") + MoneyFormatter.format(row.amountMinor, row.currency),
@@ -188,6 +202,7 @@ fun TransactionFormScreen(
     onDone: () -> Unit,
     viewModel: TransactionViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val existingFlow = remember(transactionId) {
         if (transactionId == 0L) flowOf(null) else viewModel.observeTransaction(transactionId)
@@ -202,9 +217,20 @@ fun TransactionFormScreen(
     var dateText by rememberSaveable { mutableStateOf(TimeUtils.formatDateTime(TimeUtils.now())) }
     var note by rememberSaveable { mutableStateOf("") }
     var tags by rememberSaveable { mutableStateOf("") }
+    var receiptPhotoUris by rememberSaveable { mutableStateOf("") }
     var recurring by rememberSaveable { mutableStateOf(false) }
     var frequency by rememberSaveable { mutableStateOf(RecurrenceFrequency.MONTHLY.name) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    val receiptPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        val existingUris = UriListUtils.fromStored(receiptPhotoUris)
+        val newUris = uris.map { uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            uri.toString()
+        }
+        receiptPhotoUris = UriListUtils.toStored(existingUris + newUris)
+    }
 
     LaunchedEffect(state.defaultCurrency) {
         if (currency.isBlank()) currency = state.defaultCurrency
@@ -221,6 +247,7 @@ fun TransactionFormScreen(
             dateText = TimeUtils.formatDateTime(transaction.dateTime)
             note = transaction.note
             tags = transaction.tags
+            receiptPhotoUris = transaction.receiptPhotoUris
             initialized = true
         }
     }
@@ -298,6 +325,33 @@ fun TransactionFormScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        if (type == TransactionType.EXPENSE) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Receipt photos")
+                        OutlinedButton(onClick = { receiptPicker.launch(arrayOf("image/*")) }) {
+                            Text("Attach")
+                        }
+                    }
+                    val receipts = UriListUtils.fromStored(receiptPhotoUris)
+                    if (receipts.isEmpty()) {
+                        Text("No receipt attached", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        receipts.forEachIndexed { index, _ ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Receipt ${index + 1}", style = MaterialTheme.typography.bodySmall)
+                                TextButton(
+                                    onClick = {
+                                        receiptPhotoUris = UriListUtils.toStored(receipts.filterIndexed { receiptIndex, _ -> receiptIndex != index })
+                                    },
+                                ) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (transactionId == 0L) {
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -342,6 +396,7 @@ fun TransactionFormScreen(
                         dateTime = parsedDate,
                         note = note,
                         tags = TagUtils.fromCsv(tags),
+                        receiptPhotoUris = UriListUtils.fromStored(receiptPhotoUris),
                         recurringFrequency = if (recurring) RecurrenceFrequency.valueOf(frequency) else null,
                         onSaved = onDone,
                     )
@@ -362,6 +417,7 @@ fun TransactionDetailScreen(
     viewModel: TransactionViewModel = hiltViewModel(),
 ) {
     val transaction by viewModel.observeTransaction(transactionId).collectAsStateWithLifecycle(initialValue = null)
+    val context = LocalContext.current
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val row = transaction
 
@@ -393,6 +449,20 @@ fun TransactionDetailScreen(
             Text("Date: ${TimeUtils.formatDateTime(row.dateTime)}")
             Text("Tags: ${row.tags.ifBlank { "None" }}")
             Text("Recurring: ${if (row.isRecurring) "Yes" else "No"}")
+            val receipts = UriListUtils.fromStored(row.receiptPhotoUris)
+            Text("Receipt photos: ${receipts.size}")
+            receipts.forEachIndexed { index, uri ->
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching { context.startActivity(intent) }
+                    },
+                ) {
+                    Text("Open receipt ${index + 1}")
+                }
+            }
             if (row.note.isNotBlank()) Text(row.note)
         }
     }

@@ -3,10 +3,12 @@ package com.example.myledger.data.repository
 import androidx.room.withTransaction
 import com.example.myledger.core.util.TagUtils
 import com.example.myledger.core.util.TimeUtils
+import com.example.myledger.core.util.UriListUtils
 import com.example.myledger.data.local.dao.AccountDao
 import com.example.myledger.data.local.dao.BudgetDao
 import com.example.myledger.data.local.dao.CategoryDao
 import com.example.myledger.data.local.dao.LiabilityDao
+import com.example.myledger.data.local.dao.LoanDao
 import com.example.myledger.data.local.dao.RecurringTransactionDao
 import com.example.myledger.data.local.dao.TransactionDao
 import com.example.myledger.data.local.database.AppDatabase
@@ -14,6 +16,7 @@ import com.example.myledger.data.local.entity.AccountEntity
 import com.example.myledger.data.local.entity.BudgetEntity
 import com.example.myledger.data.local.entity.CategoryEntity
 import com.example.myledger.data.local.entity.LiabilityEntity
+import com.example.myledger.data.local.entity.LoanEntity
 import com.example.myledger.data.local.entity.RecurringTransactionEntity
 import com.example.myledger.data.local.entity.TransactionEntity
 import com.example.myledger.domain.calculation.RecurringCalculator
@@ -36,6 +39,7 @@ data class TransactionInput(
     val dateTime: Long,
     val note: String = "",
     val tags: List<String> = emptyList(),
+    val receiptPhotoUris: List<String> = emptyList(),
     val recurringFrequency: RecurrenceFrequency? = null,
 )
 
@@ -55,9 +59,22 @@ data class LiabilityInput(
     val type: LiabilityType,
     val principalAmountMinor: Long,
     val remainingAmountMinor: Long,
+    val currency: String,
     val interestRatePercent: Double? = null,
     val dueDate: Long? = null,
     val note: String = "",
+)
+
+data class LoanInput(
+    val id: Long = 0,
+    val borrowerName: String,
+    val amountMinor: Long,
+    val currency: String,
+    val lentAt: Long,
+    val returnDate: Long,
+    val note: String = "",
+    val isReturned: Boolean = false,
+    val returnedAt: Long? = null,
 )
 
 data class BudgetInput(
@@ -76,6 +93,7 @@ class LedgerRepository @Inject constructor(
     private val categoryDao: CategoryDao,
     private val accountDao: AccountDao,
     private val liabilityDao: LiabilityDao,
+    private val loanDao: LoanDao,
     private val budgetDao: BudgetDao,
     private val recurringTransactionDao: RecurringTransactionDao,
 ) {
@@ -83,6 +101,7 @@ class LedgerRepository @Inject constructor(
     val categories: Flow<List<CategoryEntity>> = categoryDao.observeAll()
     val accounts: Flow<List<AccountEntity>> = accountDao.observeAll()
     val liabilities: Flow<List<LiabilityEntity>> = liabilityDao.observeAll()
+    val loans: Flow<List<LoanEntity>> = loanDao.observeAll()
     val budgets: Flow<List<BudgetEntity>> = budgetDao.observeAll()
     val recurringTransactions: Flow<List<RecurringTransactionEntity>> = recurringTransactionDao.observeAll()
 
@@ -124,6 +143,7 @@ class LedgerRepository @Inject constructor(
             dateTime = input.dateTime,
             note = input.note.trim(),
             tags = TagUtils.toCsv(input.tags),
+            receiptPhotoUris = UriListUtils.toStored(input.receiptPhotoUris),
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
         )
@@ -223,10 +243,11 @@ class LedgerRepository @Inject constructor(
             type = input.type.name,
             principalAmountMinor = input.principalAmountMinor,
             remainingAmountMinor = input.remainingAmountMinor,
+            currency = input.currency.uppercase().take(3).ifBlank { "USD" },
             interestRatePercent = input.interestRatePercent,
             dueDate = input.dueDate,
             note = input.note.trim(),
-            createdAt = now,
+            createdAt = liabilityDao.getAll().firstOrNull { it.id == input.id }?.createdAt ?: now,
             updatedAt = now,
         )
         return if (input.id == 0L) liabilityDao.insert(entity) else {
@@ -237,6 +258,44 @@ class LedgerRepository @Inject constructor(
 
     suspend fun deleteLiability(id: Long) {
         liabilityDao.deleteById(id)
+    }
+
+    suspend fun saveLoan(input: LoanInput): Long {
+        val now = TimeUtils.now()
+        val existing = loanDao.getAll().firstOrNull { it.id == input.id }
+        val entity = LoanEntity(
+            id = input.id,
+            borrowerName = input.borrowerName.trim(),
+            amountMinor = input.amountMinor,
+            currency = input.currency.uppercase().take(3).ifBlank { "USD" },
+            lentAt = input.lentAt,
+            returnDate = input.returnDate,
+            note = input.note.trim(),
+            isReturned = input.isReturned,
+            returnedAt = input.returnedAt,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+        )
+        return if (input.id == 0L) loanDao.insert(entity) else {
+            loanDao.update(entity)
+            input.id
+        }
+    }
+
+    suspend fun markLoanReturned(id: Long, returned: Boolean) {
+        val existing = loanDao.getAll().firstOrNull { it.id == id } ?: return
+        val now = TimeUtils.now()
+        loanDao.update(
+            existing.copy(
+                isReturned = returned,
+                returnedAt = if (returned) now else null,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    suspend fun deleteLoan(id: Long) {
+        loanDao.deleteById(id)
     }
 
     suspend fun saveBudget(input: BudgetInput): Long {
@@ -298,6 +357,7 @@ class LedgerRepository @Inject constructor(
             transactionDao.clear()
             recurringTransactionDao.clear()
             budgetDao.clear()
+            loanDao.clear()
             liabilityDao.clear()
             accountDao.clear()
             categoryDao.clear()

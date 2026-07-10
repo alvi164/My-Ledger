@@ -12,6 +12,7 @@ data class LiabilityEntity(
     val type: String,
     val principalAmountMinor: Long,
     val remainingAmountMinor: Long,
+    val currency: String = "USD",
     val interestRatePercent: Double? = null,
     val dueDate: Long? = null,
     val note: String = "",

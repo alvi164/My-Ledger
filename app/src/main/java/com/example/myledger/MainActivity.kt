@@ -2,6 +2,7 @@ package com.example.myledger
 
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -16,7 +17,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.myledger.core.design.MyLedgerTheme
 import com.example.myledger.ui.lock.LockScreen
 import com.example.myledger.ui.lock.LockViewModel
@@ -46,8 +46,9 @@ class MainActivity : FragmentActivity() {
         )
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock My Ledger")
-            .setSubtitle("Confirm your identity to continue")
+            .setSubtitle("Use fingerprint or face unlock")
             .setNegativeButtonText("Use PIN")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
             .build()
         prompt.authenticate(promptInfo)
     }

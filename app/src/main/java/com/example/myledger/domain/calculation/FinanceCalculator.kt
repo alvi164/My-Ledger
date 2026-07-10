@@ -9,6 +9,7 @@ data class LedgerTransaction(
     val id: Long = 0,
     val type: TransactionType,
     val amountMinor: Long,
+    val currency: String = "USD",
     val categoryName: String,
     val accountId: Long? = null,
     val dateTime: Long,

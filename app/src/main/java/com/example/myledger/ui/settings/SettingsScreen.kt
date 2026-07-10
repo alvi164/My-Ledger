@@ -3,6 +3,8 @@ package com.example.myledger.ui.settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,9 +36,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import com.example.myledger.BuildConfig
 import com.example.myledger.core.design.LabelledDropdown
 import com.example.myledger.core.design.SectionHeader
+import com.example.myledger.core.util.CurrencyConverter
 import com.example.myledger.domain.model.ThemeMode
 import com.example.myledger.domain.model.label
 import java.time.DayOfWeek
@@ -48,9 +53,16 @@ fun SettingsScreen(
 ) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = context as? FragmentActivity
     val scope = rememberCoroutineScope()
     var currency by rememberSaveable(preferences.defaultCurrency) { mutableStateOf(preferences.defaultCurrency) }
+    var usdToBdtRate by rememberSaveable(preferences.usdToBdtRate) { mutableStateOf(preferences.usdToBdtRate.toString()) }
     var pin by rememberSaveable { mutableStateOf("") }
+    var confirmPin by rememberSaveable { mutableStateOf("") }
+    var ownerName by rememberSaveable(preferences.ownerName) { mutableStateOf(preferences.ownerName) }
+    var ownerPhone by rememberSaveable(preferences.ownerPhone) { mutableStateOf(preferences.ownerPhone) }
+    var ownerEmail by rememberSaveable(preferences.ownerEmail) { mutableStateOf(preferences.ownerEmail) }
+    var ownerAddress by rememberSaveable(preferences.ownerAddress) { mutableStateOf(preferences.ownerAddress) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf("") }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
@@ -81,6 +93,41 @@ fun SettingsScreen(
             }
         }
     }
+    val biometricAuthenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK
+    val biometricAvailable = BiometricManager.from(context).canAuthenticate(biometricAuthenticators) == BiometricManager.BIOMETRIC_SUCCESS
+
+    fun enableBiometricAfterPrompt() {
+        val host = activity
+        if (!preferences.hasPin) {
+            status = "Set a PIN before enabling biometric unlock"
+            return
+        }
+        if (!biometricAvailable || host == null) {
+            status = "No fingerprint or face unlock is available on this device"
+            return
+        }
+        val prompt = BiometricPrompt(
+            host,
+            ContextCompat.getMainExecutor(context),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    viewModel.setBiometric(true)
+                    status = "Biometric unlock enabled"
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    status = errString.toString()
+                }
+            },
+        )
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Enable biometric unlock")
+            .setSubtitle("Use fingerprint or face unlock for My Ledger")
+            .setNegativeButtonText("Cancel")
+            .setAllowedAuthenticators(biometricAuthenticators)
+            .build()
+        prompt.authenticate(promptInfo)
+    }
 
     LazyColumn(
         modifier = Modifier.padding(16.dp),
@@ -91,15 +138,36 @@ fun SettingsScreen(
             ElevatedCard {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Preferences")
+                    LabelledDropdown(
+                        label = "Main currency",
+                        selected = currency,
+                        options = CurrencyConverter.supportedCurrencies.map { it to it },
+                        onSelected = {
+                            currency = it
+                            viewModel.setCurrency(it)
+                            status = "Main currency set to $it"
+                        },
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
-                            value = currency,
-                            onValueChange = { currency = it.uppercase().take(3) },
-                            label = { Text("Default currency") },
+                            value = usdToBdtRate,
+                            onValueChange = { usdToBdtRate = it },
+                            label = { Text("1 USD in BDT") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                         )
-                        Button(onClick = { viewModel.setCurrency(currency) }) { Text("Save") }
+                        Button(
+                            onClick = {
+                                val rate = usdToBdtRate.toDoubleOrNull()
+                                if (rate == null || rate <= 0.0) {
+                                    status = "Enter a valid USD to BDT rate"
+                                } else {
+                                    viewModel.setUsdToBdtRate(rate)
+                                    status = "Exchange rate saved"
+                                }
+                            },
+                        ) { Text("Save") }
                     }
                     LabelledDropdown(
                         label = "First day of week",
@@ -120,6 +188,10 @@ fun SettingsScreen(
             ElevatedCard {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Privacy")
+                    Text(
+                        if (preferences.hasPin) "PIN protection is active" else "No PIN set",
+                        color = if (preferences.hasPin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     OutlinedTextField(
                         value = pin,
                         onValueChange = { pin = it.filter(Char::isDigit).take(12) },
@@ -129,15 +201,27 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = { confirmPin = it.filter(Char::isDigit).take(12) },
+                        label = { Text("Confirm PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                if (pin.length >= 4) {
+                                if (pin.length < 4) {
+                                    status = "Use at least 4 digits"
+                                } else if (pin != confirmPin) {
+                                    status = "PINs do not match"
+                                } else {
                                     viewModel.setPin(pin)
                                     pin = ""
-                                    status = "PIN saved"
-                                } else {
-                                    status = "Use at least 4 digits"
+                                    confirmPin = ""
+                                    status = "PIN saved. The app will lock after timeout or restart."
                                 }
                             },
                         ) { Text("Save PIN") }
@@ -147,9 +231,17 @@ fun SettingsScreen(
                         Text("Biometric unlock")
                         Switch(
                             checked = preferences.biometricEnabled,
-                            onCheckedChange = viewModel::setBiometric,
-                            enabled = preferences.hasPin,
+                            onCheckedChange = { enabled ->
+                                if (enabled) enableBiometricAfterPrompt() else {
+                                    viewModel.setBiometric(false)
+                                    status = "Biometric unlock disabled"
+                                }
+                            },
+                            enabled = preferences.hasPin && biometricAvailable,
                         )
+                    }
+                    if (!biometricAvailable) {
+                        Text("Fingerprint or face unlock is not available or not enrolled.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     LabelledDropdown(
                         label = "Auto-lock timeout",
@@ -157,6 +249,24 @@ fun SettingsScreen(
                         options = listOf("1" to "1 minute", "5" to "5 minutes", "15" to "15 minutes", "30" to "30 minutes", "60" to "60 minutes"),
                         onSelected = { viewModel.setAutoLockMinutes(it.toInt()) },
                     )
+                }
+            }
+        }
+        item {
+            ElevatedCard {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Personal info")
+                    OutlinedTextField(ownerName, { ownerName = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(ownerPhone, { ownerPhone = it }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(ownerEmail, { ownerEmail = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(ownerAddress, { ownerAddress = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = {
+                            viewModel.setPersonalInfo(ownerName, ownerPhone, ownerEmail, ownerAddress)
+                            status = "Personal info saved"
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Save personal info") }
                 }
             }
         }
