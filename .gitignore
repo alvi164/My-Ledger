@@ -9,3 +9,10 @@ local.properties
 captures/
 *.apk
 *.aab
+
+# Signing material must never be committed (see README "Release signing")
+*.jks
+*.keystore
+*.p12
+keystore.properties
+.env

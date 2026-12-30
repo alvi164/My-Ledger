@@ -102,8 +102,15 @@ private fun MyLedgerEntry(
                     LockScreen(
                         error = lockState.error,
                         biometricEnabled = currentPreferences.biometricEnabled,
+                        isVerifying = lockState.isVerifying,
+                        lockedUntilEpochMillis = currentPreferences.pinLockedUntilEpochMillis,
                         onUnlock = lockViewModel::unlockWithPin,
-                        onBiometricUnlock = { authenticateBiometric({ lockViewModel.unlock() }, lockViewModel::showError) },
+                        onBiometricUnlock = {
+                            authenticateBiometric(
+                                { lockViewModel.unlockWithBiometric() },
+                                lockViewModel::showError,
+                            )
+                        },
                     )
                 }
                 else -> MyLedgerRoot()
