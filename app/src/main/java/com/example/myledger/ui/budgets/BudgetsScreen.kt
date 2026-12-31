@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -39,13 +40,13 @@ import com.example.myledger.core.design.EmptyState
 import com.example.myledger.core.design.LabelledDropdown
 import com.example.myledger.core.util.MoneyFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 
 @Composable
 fun BudgetsScreen(
     viewModel: BudgetsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val locale = LocalConfiguration.current.locales[0]
     var editingBudget by androidx.compose.runtime.remember { mutableStateOf<BudgetUi?>(null) }
 
     LazyColumn(
@@ -63,7 +64,7 @@ fun BudgetsScreen(
             ) {
                 IconButton(onClick = viewModel::previousMonth) { Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month") }
                 Text(
-                    "${state.month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${state.month.year}",
+                    "${state.month.month.getDisplayName(TextStyle.FULL, locale)} ${state.month.year}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -92,7 +93,7 @@ fun BudgetsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(budget.categoryName, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "${MoneyFormatter.format(budget.progress.usedMinor, state.defaultCurrency)} used of ${MoneyFormatter.format(budget.amountMinor, state.defaultCurrency)}",
+                                    "${MoneyFormatter.format(budget.progress.usedMinor, state.defaultCurrency, locale)} used of ${MoneyFormatter.format(budget.amountMinor, state.defaultCurrency, locale)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -112,9 +113,9 @@ fun BudgetsScreen(
                         )
                         Text(
                             text = if (budget.progress.isOverBudget) {
-                                "Over by ${MoneyFormatter.format(-budget.progress.remainingMinor, state.defaultCurrency)}"
+                                "Over by ${MoneyFormatter.format(-budget.progress.remainingMinor, state.defaultCurrency, locale)}"
                             } else {
-                                "${MoneyFormatter.format(budget.progress.remainingMinor, state.defaultCurrency)} remaining"
+                                "${MoneyFormatter.format(budget.progress.remainingMinor, state.defaultCurrency, locale)} remaining"
                             },
                             color = if (budget.progress.isOverBudget || budget.progress.isNearLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,

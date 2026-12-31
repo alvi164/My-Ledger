@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,7 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val locale = LocalConfiguration.current.locales[0]
     val palette = listOf(
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.secondary,
@@ -82,22 +84,22 @@ fun DashboardScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard("Today income", MoneyFormatter.format(state.todayIncomeMinor, state.currency), Modifier.weight(1f))
-                    MetricCard("Today spending", MoneyFormatter.format(state.todayExpenseMinor, state.currency), Modifier.weight(1f), alert = state.todayExpenseMinor > state.todayIncomeMinor && state.todayIncomeMinor > 0)
+                    MetricCard("Today income", MoneyFormatter.format(state.todayIncomeMinor, state.currency, locale), Modifier.weight(1f))
+                    MetricCard("Today spending", MoneyFormatter.format(state.todayExpenseMinor, state.currency, locale), Modifier.weight(1f), alert = state.todayExpenseMinor > state.todayIncomeMinor && state.todayIncomeMinor > 0)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard("Month income", MoneyFormatter.format(state.monthIncomeMinor, state.currency), Modifier.weight(1f))
-                    MetricCard("Month spending", MoneyFormatter.format(state.monthExpenseMinor, state.currency), Modifier.weight(1f))
+                    MetricCard("Month income", MoneyFormatter.format(state.monthIncomeMinor, state.currency, locale), Modifier.weight(1f))
+                    MetricCard("Month spending", MoneyFormatter.format(state.monthExpenseMinor, state.currency, locale), Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard("Balance", MoneyFormatter.format(state.currentBalanceMinor, state.currency), Modifier.weight(1f))
+                    MetricCard("Balance", MoneyFormatter.format(state.currentBalanceMinor, state.currency, locale), Modifier.weight(1f))
                     MetricCard("Savings rate", "${state.savingsRate.toInt()}%", Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard("Assets", MoneyFormatter.format(state.totalAssetsMinor, state.currency), Modifier.weight(1f))
-                    MetricCard("Liabilities", MoneyFormatter.format(state.totalLiabilitiesMinor, state.currency), Modifier.weight(1f))
+                    MetricCard("Assets", MoneyFormatter.format(state.totalAssetsMinor, state.currency, locale), Modifier.weight(1f))
+                    MetricCard("Liabilities", MoneyFormatter.format(state.totalLiabilitiesMinor, state.currency, locale), Modifier.weight(1f))
                 }
-                MetricCard("Net worth", MoneyFormatter.format(state.netWorthMinor, state.currency), Modifier.fillMaxWidth())
+                MetricCard("Net worth", MoneyFormatter.format(state.netWorthMinor, state.currency, locale), Modifier.fillMaxWidth())
             }
         }
         item {
@@ -137,7 +139,7 @@ fun DashboardScreen(
                             Text(transaction.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(
-                            text = (if (transaction.type == TransactionType.INCOME) "+" else "-") + MoneyFormatter.format(transaction.amountMinor, transaction.currency),
+                            text = (if (transaction.type == TransactionType.INCOME) "+" else "-") + MoneyFormatter.format(transaction.amountMinor, transaction.currency, locale),
                             color = if (transaction.type == TransactionType.INCOME) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.SemiBold,
                         )

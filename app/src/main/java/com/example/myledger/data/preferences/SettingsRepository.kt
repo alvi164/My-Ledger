@@ -1,23 +1,26 @@
 package com.example.myledger.data.preferences
 
 import android.content.Context
-import android.util.Base64
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.myledger.core.security.PinHasher
+import com.example.myledger.core.security.PinLockoutPolicy
 import com.example.myledger.core.util.CurrencyConverter
 import com.example.myledger.domain.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.security.MessageDigest
-import java.security.SecureRandom
 import java.time.DayOfWeek
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 private val Context.settingsDataStore by preferencesDataStore(name = "my_ledger_settings")
 
@@ -35,9 +38,29 @@ data class UserPreferences(
     val ownerAddress: String = "",
     val pinSalt: String = "",
     val pinHash: String = "",
+    val pinFailedAttempts: Int = 0,
+    val pinLockedUntilEpochMillis: Long = 0L,
 ) {
     val hasPin: Boolean
-        get() = pinSalt.isNotBlank() && pinHash.isNotBlank()
+        get() = pinHash.isNotBlank() &&
+            (PinHasher.isCurrentFormat(pinHash) || pinSalt.isNotBlank())
+}
+
+/** Outcome of one PIN unlock attempt; see [SettingsRepository.attemptPinUnlock]. */
+sealed interface PinUnlockResult {
+    /** PIN accepted. [migrated] is true when a legacy/low-cost hash was re-hashed. */
+    data class Success(val migrated: Boolean) : PinUnlockResult
+
+    /** PIN rejected. [lockedUntilEpochMillis] is 0 while attempts are still free. */
+    data class Incorrect(
+        val failedAttempts: Int,
+        val lockedUntilEpochMillis: Long,
+    ) : PinUnlockResult
+
+    /** PIN entry is locked out; the PIN was not checked. */
+    data class Locked(val lockedUntilEpochMillis: Long, val remainingMillis: Long) : PinUnlockResult
+
+    data object NoPin : PinUnlockResult
 }
 
 @Singleton
@@ -58,6 +81,8 @@ class SettingsRepository @Inject constructor(
         val ownerAddress = stringPreferencesKey("owner_address")
         val pinSalt = stringPreferencesKey("pin_salt")
         val pinHash = stringPreferencesKey("pin_hash")
+        val pinFailedAttempts = intPreferencesKey("pin_failed_attempts")
+        val pinLockedUntil = longPreferencesKey("pin_locked_until_epoch_millis")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.settingsDataStore.data.map { preferences ->
@@ -82,6 +107,8 @@ class SettingsRepository @Inject constructor(
             ownerAddress = preferences[Keys.ownerAddress] ?: "",
             pinSalt = preferences[Keys.pinSalt] ?: "",
             pinHash = preferences[Keys.pinHash] ?: "",
+            pinFailedAttempts = preferences[Keys.pinFailedAttempts] ?: 0,
+            pinLockedUntilEpochMillis = preferences[Keys.pinLockedUntil] ?: 0L,
         )
     }
 
@@ -135,10 +162,13 @@ class SettingsRepository @Inject constructor(
     suspend fun setPin(pin: String) {
         val cleanPin = pin.trim()
         if (cleanPin.isBlank()) return
-        val salt = randomSalt()
+        // PBKDF2 at the default cost is deliberately slow; keep it off Main.
+        val hashed = withContext(Dispatchers.Default) { PinHasher.hash(cleanPin) }
         context.settingsDataStore.edit {
-            it[Keys.pinSalt] = salt
-            it[Keys.pinHash] = hashPin(salt, cleanPin)
+            it[Keys.pinSalt] = hashed.saltBase64
+            it[Keys.pinHash] = hashed.encoded
+            it.remove(Keys.pinFailedAttempts)
+            it.remove(Keys.pinLockedUntil)
         }
     }
 
@@ -146,22 +176,80 @@ class SettingsRepository @Inject constructor(
         context.settingsDataStore.edit {
             it.remove(Keys.pinSalt)
             it.remove(Keys.pinHash)
+            it.remove(Keys.pinFailedAttempts)
+            it.remove(Keys.pinLockedUntil)
             it[Keys.biometricEnabled] = false
         }
     }
 
-    fun verifyPin(pin: String, preferences: UserPreferences): Boolean =
-        preferences.hasPin && hashPin(preferences.pinSalt, pin.trim()) == preferences.pinHash
-
-    private fun randomSalt(): String {
-        val bytes = ByteArray(16)
-        SecureRandom().nextBytes(bytes)
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    /**
+     * Checks [pin] against the stored hash, enforcing the persisted lockout.
+     *
+     * On success the failure counters are reset and, if the stored hash used
+     * the legacy salted-SHA-256 format (or a lower PBKDF2 cost), it is
+     * transparently re-hashed with PBKDF2 before returning. On failure the
+     * counter is incremented and, past the free attempts, a doubling lockout
+     * deadline is persisted (see [PinLockoutPolicy]). While locked out the
+     * PIN is not checked at all, so guesses cannot be tested during the wait.
+     */
+    suspend fun attemptPinUnlock(
+        pin: String,
+        nowEpochMillis: Long = System.currentTimeMillis(),
+    ): PinUnlockResult {
+        val current = preferencesFlow.first()
+        if (!current.hasPin) return PinUnlockResult.NoPin
+        if (PinLockoutPolicy.isLocked(current.pinLockedUntilEpochMillis, nowEpochMillis)) {
+            return PinUnlockResult.Locked(
+                lockedUntilEpochMillis = current.pinLockedUntilEpochMillis,
+                remainingMillis = PinLockoutPolicy.remainingMillis(
+                    current.pinLockedUntilEpochMillis,
+                    nowEpochMillis,
+                ),
+            )
+        }
+        val cleanPin = pin.trim()
+        val verification = withContext(Dispatchers.Default) {
+            PinHasher.verify(cleanPin, current.pinHash, current.pinSalt)
+        }
+        if (!verification.matches) {
+            var failedAttempts = 0
+            var lockedUntil = 0L
+            context.settingsDataStore.edit {
+                // Increment from the stored value, not the snapshot, so
+                // concurrent attempts cannot lose a failure.
+                failedAttempts = (it[Keys.pinFailedAttempts] ?: 0) + 1
+                lockedUntil = PinLockoutPolicy.lockedUntil(failedAttempts, nowEpochMillis)
+                it[Keys.pinFailedAttempts] = failedAttempts
+                if (lockedUntil > 0L) {
+                    it[Keys.pinLockedUntil] = lockedUntil
+                } else {
+                    it.remove(Keys.pinLockedUntil)
+                }
+            }
+            return PinUnlockResult.Incorrect(failedAttempts, lockedUntil)
+        }
+        val upgraded = if (verification.needsUpgrade) {
+            withContext(Dispatchers.Default) { PinHasher.hash(cleanPin) }
+        } else {
+            null
+        }
+        context.settingsDataStore.edit {
+            if (upgraded != null) {
+                it[Keys.pinSalt] = upgraded.saltBase64
+                it[Keys.pinHash] = upgraded.encoded
+            }
+            it.remove(Keys.pinFailedAttempts)
+            it.remove(Keys.pinLockedUntil)
+        }
+        return PinUnlockResult.Success(migrated = upgraded != null)
     }
 
-    private fun hashPin(salt: String, pin: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest("$salt:$pin".toByteArray())
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    /** Resets the PIN failure counters, e.g. after a successful biometric unlock. */
+    suspend fun resetPinLockout() {
+        context.settingsDataStore.edit {
+            it.remove(Keys.pinFailedAttempts)
+            it.remove(Keys.pinLockedUntil)
+        }
     }
 
     private fun decodeRates(value: String): Map<String, Double> =

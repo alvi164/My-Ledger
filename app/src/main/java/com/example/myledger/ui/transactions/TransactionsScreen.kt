@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -165,6 +166,7 @@ fun TransactionsScreen(
 
 @Composable
 private fun TransactionRow(row: TransactionRowUi, onOpen: (Long) -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -188,7 +190,7 @@ private fun TransactionRow(row: TransactionRowUi, onOpen: (Long) -> Unit) {
                 }
             }
             Text(
-                text = (if (row.type == TransactionType.INCOME) "+" else "-") + MoneyFormatter.format(row.amountMinor, row.currency),
+                text = (if (row.type == TransactionType.INCOME) "+" else "-") + MoneyFormatter.format(row.amountMinor, row.currency, locale),
                 color = if (row.type == TransactionType.INCOME) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -413,6 +415,7 @@ fun TransactionDetailScreen(
 ) {
     val transaction by viewModel.observeTransaction(transactionId).collectAsStateWithLifecycle(initialValue = null)
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val row = transaction
 
@@ -436,7 +439,7 @@ fun TransactionDetailScreen(
             val type = runCatching { TransactionType.valueOf(row.type) }.getOrDefault(TransactionType.EXPENSE)
             Text(row.categoryNameSnapshot.ifBlank { type.label() }, style = MaterialTheme.typography.titleLarge)
             Text(
-                (if (type == TransactionType.INCOME) "+" else "-") + MoneyFormatter.format(row.amountMinor, row.currency),
+                (if (type == TransactionType.INCOME) "+" else "-") + MoneyFormatter.format(row.amountMinor, row.currency, locale),
                 style = MaterialTheme.typography.headlineMedium,
                 color = if (type == TransactionType.INCOME) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             )
@@ -505,7 +508,7 @@ private fun CategoryManagerDialog(
                     items(categories.size, key = { categories[it].id }) { index ->
                         val category = categories[index]
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${category.name} (${category.type.lowercase()})", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${category.name} (${category.type.lowercase(java.util.Locale.ROOT)})", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             IconButton(onClick = { onMove(category.id, -1) }) {
                                 Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up")
                             }

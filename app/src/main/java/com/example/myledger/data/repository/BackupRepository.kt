@@ -3,42 +3,13 @@ package com.example.myledger.data.repository
 import androidx.room.withTransaction
 import com.example.myledger.core.util.TimeUtils
 import com.example.myledger.data.local.database.AppDatabase
-import com.example.myledger.data.local.entity.AccountEntity
-import com.example.myledger.data.local.entity.BudgetEntity
-import com.example.myledger.data.local.entity.CategoryEntity
-import com.example.myledger.data.local.entity.LiabilityEntity
-import com.example.myledger.data.local.entity.LoanEntity
-import com.example.myledger.data.local.entity.RecurringTransactionEntity
-import com.example.myledger.data.local.entity.TransactionEntity
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-
-@Serializable
-data class LedgerBackup(
-    val schemaVersion: Int = 2,
-    val exportedAt: Long,
-    val transactions: List<TransactionEntity>,
-    val categories: List<CategoryEntity>,
-    val accounts: List<AccountEntity>,
-    val liabilities: List<LiabilityEntity>,
-    val loans: List<LoanEntity> = emptyList(),
-    val budgets: List<BudgetEntity>,
-    val recurringTransactions: List<RecurringTransactionEntity>,
-)
 
 @Singleton
 class BackupRepository @Inject constructor(
     private val database: AppDatabase,
 ) {
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
     suspend fun exportJson(): String {
         val backup = LedgerBackup(
             exportedAt = TimeUtils.now(),
@@ -50,11 +21,12 @@ class BackupRepository @Inject constructor(
             budgets = database.budgetDao().getAll(),
             recurringTransactions = database.recurringTransactionDao().getAll(),
         )
-        return json.encodeToString(backup)
+        return BackupCodec.encode(backup)
     }
 
     suspend fun importJson(payload: String) {
-        val backup = json.decodeFromString<LedgerBackup>(payload)
+        // Decode and validate first: a bad file must never clear existing data.
+        val backup = BackupCodec.decode(payload)
         database.withTransaction {
             database.transactionDao().clear()
             database.recurringTransactionDao().clear()
