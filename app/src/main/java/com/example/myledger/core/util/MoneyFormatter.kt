@@ -18,10 +18,10 @@ object MoneyFormatter {
             ?: 0L
     }
 
-    fun format(amountMinor: Long, currencyCode: String): String {
+    fun format(amountMinor: Long, currencyCode: String, locale: Locale): String {
         val amount = BigDecimal(amountMinor).divide(BigDecimal(100), 2, RoundingMode.HALF_UP)
         return runCatching {
-            NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+            NumberFormat.getCurrencyInstance(locale).apply {
                 currency = Currency.getInstance(currencyCode)
             }.format(amount)
         }.getOrElse {

@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,6 +44,7 @@ fun ReportsScreen(
     viewModel: ReportsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val locale = LocalConfiguration.current.locales[0]
     val palette = listOf(
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.secondary,
@@ -114,14 +116,14 @@ fun ReportsScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                MetricCard("Income", MoneyFormatter.format(state.incomeMinor, state.currency), Modifier.weight(1f))
-                MetricCard("Spending", MoneyFormatter.format(state.expenseMinor, state.currency), Modifier.weight(1f))
+                MetricCard("Income", MoneyFormatter.format(state.incomeMinor, state.currency, locale), Modifier.weight(1f))
+                MetricCard("Spending", MoneyFormatter.format(state.expenseMinor, state.currency, locale), Modifier.weight(1f))
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricCard("Savings rate", "${state.savingsRate.toInt()}%", Modifier.weight(1f))
-                MetricCard("Net worth", MoneyFormatter.format(state.netWorthMinor, state.currency), Modifier.weight(1f))
+                MetricCard("Net worth", MoneyFormatter.format(state.netWorthMinor, state.currency, locale), Modifier.weight(1f))
             }
         }
         item {

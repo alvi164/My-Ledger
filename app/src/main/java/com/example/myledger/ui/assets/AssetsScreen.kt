@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,6 +58,7 @@ fun AssetsScreen(
     viewModel: AssetsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val locale = LocalConfiguration.current.locales[0]
     var editingAccount by androidx.compose.runtime.remember { mutableStateOf<AccountEntity?>(null) }
     var editingLiability by androidx.compose.runtime.remember { mutableStateOf<LiabilityEntity?>(null) }
     var editingLoan by androidx.compose.runtime.remember { mutableStateOf<LoanEntity?>(null) }
@@ -70,12 +72,12 @@ fun AssetsScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                MetricCard("Total assets", MoneyFormatter.format(state.totalAssetsMinor, state.defaultCurrency), Modifier.weight(1f))
-                MetricCard("Liabilities", MoneyFormatter.format(state.totalLiabilitiesMinor, state.defaultCurrency), Modifier.weight(1f))
+                MetricCard("Total assets", MoneyFormatter.format(state.totalAssetsMinor, state.defaultCurrency, locale), Modifier.weight(1f))
+                MetricCard("Liabilities", MoneyFormatter.format(state.totalLiabilitiesMinor, state.defaultCurrency, locale), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                MetricCard("Money lent", MoneyFormatter.format(state.totalLentMinor, state.defaultCurrency), Modifier.weight(1f))
-                MetricCard("Net assets", MoneyFormatter.format(state.totalAssetsMinor - state.totalLiabilitiesMinor, state.defaultCurrency), Modifier.weight(1f))
+                MetricCard("Money lent", MoneyFormatter.format(state.totalLentMinor, state.defaultCurrency, locale), Modifier.weight(1f))
+                MetricCard("Net assets", MoneyFormatter.format(state.totalAssetsMinor - state.totalLiabilitiesMinor, state.defaultCurrency, locale), Modifier.weight(1f))
             }
         }
         item {
@@ -104,7 +106,7 @@ fun AssetsScreen(
                             Text(account.entity.type.lowercase().replace("_", " "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(MoneyFormatter.format(account.currentBalanceMinor, account.entity.currency), fontWeight = FontWeight.SemiBold)
+                            Text(MoneyFormatter.format(account.currentBalanceMinor, account.entity.currency, locale), fontWeight = FontWeight.SemiBold)
                             Row {
                                 IconButton(onClick = { editingAccount = account.entity }) {
                                     Icon(Icons.Default.Edit, contentDescription = "Edit asset")
@@ -144,7 +146,7 @@ fun AssetsScreen(
                             Text(liability.type.lowercase().replace("_", " "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(MoneyFormatter.format(liability.remainingAmountMinor, liability.currency), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                            Text(MoneyFormatter.format(liability.remainingAmountMinor, liability.currency, locale), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                             Row {
                                 IconButton(onClick = { editingLiability = liability }) {
                                     Icon(Icons.Default.Edit, contentDescription = "Edit liability")
@@ -200,7 +202,7 @@ fun AssetsScreen(
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(MoneyFormatter.format(loan.amountMinor, loan.currency), fontWeight = FontWeight.SemiBold)
+                            Text(MoneyFormatter.format(loan.amountMinor, loan.currency, locale), fontWeight = FontWeight.SemiBold)
                             Row {
                                 TextButton(onClick = { viewModel.markLoanReturned(loan.id, !loan.isReturned) }) {
                                     Text(if (loan.isReturned) "Undo" else "Paid")
