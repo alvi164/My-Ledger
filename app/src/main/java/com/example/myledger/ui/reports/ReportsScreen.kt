@@ -71,7 +71,7 @@ fun ReportsScreen(
                     FilterChip(
                         selected = state.range == range,
                         onClick = { viewModel.setRange(range) },
-                        label = { Text(range.name.lowercase().replace("_", " ")) },
+                        label = { Text(range.name.lowercase(java.util.Locale.ROOT).replace("_", " ")) },
                     )
                 }
             }

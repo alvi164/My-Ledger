@@ -508,7 +508,7 @@ private fun CategoryManagerDialog(
                     items(categories.size, key = { categories[it].id }) { index ->
                         val category = categories[index]
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${category.name} (${category.type.lowercase()})", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${category.name} (${category.type.lowercase(java.util.Locale.ROOT)})", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             IconButton(onClick = { onMove(category.id, -1) }) {
                                 Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up")
                             }

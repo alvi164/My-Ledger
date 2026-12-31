@@ -44,6 +44,6 @@ enum class ThemeMode {
 }
 
 fun Enum<*>.label(): String =
-    name.lowercase()
+    name.lowercase(java.util.Locale.ROOT)
         .split("_")
-        .joinToString(" ") { part -> part.replaceFirstChar { it.titlecase() } }
+        .joinToString(" ") { part -> part.replaceFirstChar { it.titlecase(java.util.Locale.ROOT) } }

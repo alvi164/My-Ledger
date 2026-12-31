@@ -103,7 +103,7 @@ fun AssetsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(account.entity.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(account.entity.type.lowercase().replace("_", " "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(account.entity.type.lowercase(java.util.Locale.ROOT).replace("_", " "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(MoneyFormatter.format(account.currentBalanceMinor, account.entity.currency, locale), fontWeight = FontWeight.SemiBold)
@@ -143,7 +143,7 @@ fun AssetsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(liability.name, style = MaterialTheme.typography.titleMedium)
-                            Text(liability.type.lowercase().replace("_", " "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(liability.type.lowercase(java.util.Locale.ROOT).replace("_", " "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(MoneyFormatter.format(liability.remainingAmountMinor, liability.currency, locale), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
